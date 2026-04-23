@@ -1,4 +1,4 @@
-# Automated Rep Assignment Router
+# Territory Routing Service
 
 A FastAPI service that automatically assigns new HubSpot companies to sales reps based on geographic territory and company size. When a company is created in HubSpot, a webhook fires to this server, which looks up the company's state and employee count, applies deterministic routing rules, PATCHes the owner back to HubSpot, and logs the decision to an audit file.
 
@@ -18,6 +18,12 @@ This is the action layer. After leads are scored and prioritized by the upstream
 
 - **Idempotency via `seen_request_ids`** — HubSpot webhooks can fire multiple times for the same event. The router tracks processed object IDs in memory and short-circuits duplicates. This prevents a company from being re-routed or logged twice.
 - **Deterministic routing over round-robin** — Territory assignment is based on fixed rules (region + company size), not load balancing. This means routing decisions are predictable, auditable, and don't depend on server state beyond the idempotency set.
+
+**Webhooks over polling.** The router exposes a FastAPI endpoint that HubSpot POSTs to whenever a new company is created. The alternative is polling HubSpot on a schedule to check for new records. Polling wastes API calls and introduces latency between record creation and routing. Webhooks push events in real time and only fire when work actually needs doing. The tradeoff is webhook infrastructure complexity, but FastAPI makes this trivial.
+
+**Enterprise cutoff at 10,000 employees.** The enterprise bucket is defined as companies with 10,000 or more employees. This threshold is a rule-of-thumb in B2B sales. Companies above this size have procurement complexity, multi-stakeholder decision processes, and deal sizes that warrant dedicated senior rep ownership. Below 10,000 employees, the motion looks more like standard mid-market selling and territory-based assignment works fine.
+
+**State-to-region mapping reflects current team layout.** The routing rules map U.S. states to specific reps: Rourke owns the East Coast, Thorsen owns West and Central, Goose owns all enterprise regardless of region. This mapping is hardcoded to reflect the team composition at the time. A production system would make the mapping configurable through a database or config file, not Python code, so sales ops can update territories without a code change.
 
 ## Routing Matrix
 
